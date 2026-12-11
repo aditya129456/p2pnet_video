@@ -86,6 +86,14 @@ class VirtualTripwire:
         self.last_cross_time = 0.0
         self.last_cross_direction = ""
 
+    def reset_counters(self):
+        """Reset footfall counters and crossing track state."""
+        self.in_count = 0
+        self.out_count = 0
+        self.track_states.clear()
+        self.last_cross_time = 0.0
+        self.last_cross_direction = ""
+
     def get_pixel_endpoints(self, frame_width: int, frame_height: int) -> Tuple[Tuple[int, int], Tuple[int, int]]:
         """Get integer pixel coordinates of line endpoints."""
         if self.is_normalized:
@@ -292,6 +300,11 @@ class TripwireManager:
 
     def register_callback(self, callback):
         self.event_callbacks.append(callback)
+
+    def reset_counters(self):
+        """Reset IN/OUT/NET counters across all managed tripwires."""
+        for tw in self.tripwires:
+            tw.reset_counters()
 
     def evaluate(
         self,

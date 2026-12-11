@@ -6,12 +6,12 @@ import os
 import sys
 import time
 import threading
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 import cv2
 import uvicorn
 from pydantic import BaseModel
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from surveillance.detector import CrowdDetector
@@ -85,6 +85,37 @@ class FeatureToggleRequest(BaseModel):
     enabled: bool
 
 
+class PauseRequest(BaseModel):
+    paused: Optional[bool] = None
+
+
+class SeekRequest(BaseModel):
+    frame: Optional[int] = None
+    seconds: Optional[float] = None
+    delta_seconds: Optional[float] = None
+    fraction: Optional[float] = None
+
+
+class StepRequest(BaseModel):
+    frames: int = 1
+
+
+class SpeedRequest(BaseModel):
+    speed: float = 1.0
+
+
+class LoopRequest(BaseModel):
+    loop: bool = True
+
+
+class RestartRequest(BaseModel):
+    reset_counters: bool = False
+
+
+class ThresholdRequest(BaseModel):
+    threshold: Optional[float] = None
+
+
 class ServerState:
     """Thread-safe state shared between the AI video loop and FastAPI endpoints."""
     def __init__(self):
@@ -106,11 +137,33 @@ class ServerState:
             "show_points": True,
             "show_track_ids": True,
         }
+        self.paused: bool = False
+        self.loop_video: bool = True
+        self.playback_speed: float = 1.0
+        self.step_requested: int = 0
+        self.seek_request: Optional[Dict[str, Any]] = None
+        self.reset_stats_requested: bool = False
+        self.threshold_override: Optional[float] = None
+        self.rerender_needed: bool = False
+        self.playback_info: Dict[str, Any] = {
+            "paused": False,
+            "is_live": False,
+            "current_frame": 0,
+            "total_frames": 0,
+            "fps": 30.0,
+            "current_sec": 0.0,
+            "duration_sec": 0.0,
+            "speed": 1.0,
+            "loop": True,
+            "at_eof": False,
+        }
         self.latest_telemetry: Dict[str, Any] = {
             "camera_name": "CAM-01-MALL",
             "active_source_name": "Default Feed",
             "active_model": "generalist",
             "active_model_name": "Generalist Fallback",
+            "confidence_threshold": 0.50,
+            "optimal_threshold": 0.50,
             "total_scene_count": 0,
             "fps": 0.0,
             "latency_ms": 0.0,
@@ -120,6 +173,7 @@ class ServerState:
             "tripwires": {"total_in": 0, "total_out": 0, "net_flow": 0},
             "timestamp": time.time(),
             "features": dict(self.features),
+            "playback": dict(self.playback_info),
         }
         self.active_websockets: List[WebSocket] = []
         self.running = True
@@ -209,22 +263,101 @@ def surveillance_worker(args):
         use_cuda_graph=args.cuda_graph,
     )
 
+    def _publish_frame_outputs(
+        raw_frame,
+        points,
+        stats,
+        tracks,
+        fps_val: float,
+        inference_ms: float,
+        frame_ts: float,
+        feat: Dict[str, bool],
+        curr_mid: str,
+        stream_pb: Dict[str, Any],
+        is_paused: bool,
+        loop_video: bool,
+        speed: float,
+        curr_thresh: float,
+        opt_thresh: float,
+    ):
+        fh, fw = raw_frame.shape[:2]
+        show_tracking = feat.get("show_tracking", True)
+        show_zones = feat.get("show_zones", True)
+        show_trajectories = feat.get("show_trajectories", True)
+        show_tripwires = feat.get("show_tripwires", True)
+        show_points = feat.get("show_points", True)
+        show_track_ids = feat.get("show_track_ids", True)
+
+        annotated = zone_mgr.render_overlay(
+            frame=raw_frame,
+            points=points,
+            stats=stats,
+            fps=fps_val,
+            inference_ms=inference_ms,
+            camera_name=args.camera_name,
+            tracks=tracks if (show_tracking and tracks) else None,
+            tripwire_manager=tripwire_mgr if show_tripwires else None,
+            timestamp=frame_ts,
+            show_trajectories=show_trajectories and show_tracking,
+            show_track_ids=show_track_ids and show_tracking,
+            show_zones=show_zones,
+            show_points=show_points,
+        )
+
+        heatmap_img = ZoneManager.generate_density_heatmap(points, fw, fh, out_w=400, out_h=225)
+        ret_hm, hm_bytes = cv2.imencode(".jpg", heatmap_img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        ret_enc, jpeg_bytes = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+
+        pb_payload = {
+            **stream_pb,
+            "paused": is_paused,
+            "speed": speed,
+            "loop": loop_video,
+        }
+        with state.lock:
+            if ret_hm:
+                state.latest_heatmap_jpeg = hm_bytes.tobytes()
+            if ret_enc:
+                state.latest_frame_jpeg = jpeg_bytes.tobytes()
+            state.playback_info = pb_payload
+            state.latest_telemetry = {
+                "camera_name": args.camera_name,
+                "active_source_name": state.active_source_name,
+                "active_model": curr_mid,
+                "active_model_name": AVAILABLE_MODELS.get(curr_mid, {}).get("name", "Unknown"),
+                "confidence_threshold": round(curr_thresh, 2),
+                "optimal_threshold": round(opt_thresh, 2),
+                "total_scene_count": stats.get("total_scene_count", 0),
+                "fps": round(fps_val, 1),
+                "latency_ms": round(inference_ms, 1),
+                "has_active_alert": stats.get("has_active_alert", False),
+                "alerting_zones": stats.get("alerting_zones", []),
+                "zones": stats.get("zones", {}),
+                "tripwires": tripwire_mgr.get_summary_stats() if show_tripwires else {"total_in": 0, "total_out": 0, "net_flow": 0},
+                "timestamp": frame_ts,
+                "features": feat,
+                "playback": pb_payload,
+            }
+
     # Loop video if source is a file
     is_file = os.path.isfile(str(args.source)) if not is_init_digit else False
-    
+
     while state.running:
-        stream = ThreadedCameraStream(source=args.source).start()
+        stream = ThreadedCameraStream(source=args.source, keep_alive_on_eof=True).start()
         time.sleep(0.4)
 
         fps = 0.0
         fps_count = 0
         t_fps = time.time()
         frame_idx = 0
+        speed_debt = 0.0
 
         cached_points = []
         cached_tracks = []
         cached_stats = {"total_scene_count": 0, "zones": {}}
         last_latency = 0.0
+        last_raw_frame = None
+        last_raw_frame_ts = 0.0
 
         try:
             while state.running:
@@ -252,6 +385,10 @@ def surveillance_worker(args):
                         is_file = os.path.isfile(str(args.source)) if not is_webcam else False
                         with state.lock:
                             state.active_source = str(actual_src)
+                            state.paused = False
+                            state.seek_request = None
+                            state.step_requested = 0
+                            state.rerender_needed = False
                             if is_webcam:
                                 state.active_source_name = f"Live Webcam (Device {actual_src})"
                             else:
@@ -264,15 +401,21 @@ def surveillance_worker(args):
                 with state.lock:
                     switch_req = state.model_switch_requested
                     state.model_switch_requested = None
+                    thresh_override = state.threshold_override
 
+                reinfer_needed = False
                 if switch_req and switch_req in AVAILABLE_MODELS:
                     new_cfg = AVAILABLE_MODELS[switch_req]
                     target_w = new_cfg["weights"]
                     if os.path.exists(target_w):
                         logger.info(f"🔄 Switching model -> {switch_req} ({target_w})...")
                         try:
-                            # Apply empirically verified optimal headcount threshold per model
-                            t_thresh = args.threshold if args.threshold is not None else new_cfg.get("optimal_threshold", 0.50)
+                            # Apply user override or empirically verified optimal headcount threshold per model
+                            t_thresh = (
+                                thresh_override
+                                if thresh_override is not None
+                                else (args.threshold if args.threshold is not None else new_cfg.get("optimal_threshold", 0.50))
+                            )
                             detector = CrowdDetector(
                                 weight_path=target_w,
                                 confidence_threshold=t_thresh,
@@ -281,30 +424,174 @@ def surveillance_worker(args):
                             )
                             with state.lock:
                                 state.active_model_id = switch_req
-                            logger.info(f"✅ Successfully switched to {new_cfg['name']} (Headcount-optimal threshold: {t_thresh})")
+                                state.rerender_needed = True
+                            reinfer_needed = True
+                            logger.info(f"✅ Successfully switched to {new_cfg['name']} (Threshold: {t_thresh})")
                         except Exception as e:
                             logger.error(f"❌ Failed to switch model to {switch_req}: {e}")
 
-                # 2. Snapshot current feature toggles and active model
+                # 2. Snapshot current feature toggles, threshold, and playback controls
                 with state.lock:
                     feat = dict(state.features)
                     curr_mid = state.active_model_id
+                    is_paused = state.paused
+                    loop_video = state.loop_video
+                    speed = state.playback_speed
+                    seek_req = state.seek_request
+                    state.seek_request = None
+                    step_req = state.step_requested
+                    state.step_requested = 0
+                    reset_stats_req = state.reset_stats_requested
+                    state.reset_stats_requested = False
+                    thresh_override = state.threshold_override
+                    rerender_flag = state.rerender_needed
+                    state.rerender_needed = False
+
+                opt_thresh = AVAILABLE_MODELS.get(curr_mid, {}).get("optimal_threshold", 0.50)
+                desired_thresh = (
+                    thresh_override
+                    if thresh_override is not None
+                    else (args.threshold if args.threshold is not None else opt_thresh)
+                )
+                if abs(detector.confidence_threshold - desired_thresh) > 1e-4:
+                    detector.confidence_threshold = desired_thresh
+                    reinfer_needed = True
+                    rerender_flag = True
+
+                if reset_stats_req:
+                    tripwire_mgr.reset_counters()
+                    tracker = KalmanPointTracker(max_distance=args.max_track_dist)
+                    alert_engine.cooldowns.clear()
+                    alert_engine.count_history.clear()
+                    cached_tracks = []
+                    rerender_flag = True
+                    logger.info("🧹 Reset tripwire counters, tracker state, and alert cooldowns.")
 
                 show_tracking = feat.get("show_tracking", True)
-                show_zones = feat.get("show_zones", True)
-                show_trajectories = feat.get("show_trajectories", True)
                 show_tripwires = feat.get("show_tripwires", True)
-                show_points = feat.get("show_points", True)
-                show_track_ids = feat.get("show_track_ids", True)
+
+                # 2b. Handle Seek or Frame-Step commands (file mode)
+                need_one_frame = False
+                stream_pb = stream.get_playback_info()
+                if not stream.is_live:
+                    if seek_req is not None:
+                        curr_f = stream_pb["current_frame"]
+                        total_f = max(1, stream_pb["total_frames"])
+                        src_fps = stream_pb["fps"] if stream_pb["fps"] > 0 else 30.0
+                        if "frame" in seek_req and seek_req["frame"] is not None:
+                            target_f = int(seek_req["frame"])
+                        elif "seconds" in seek_req and seek_req["seconds"] is not None:
+                            target_f = int(round(float(seek_req["seconds"]) * src_fps))
+                        elif "delta_seconds" in seek_req and seek_req["delta_seconds"] is not None:
+                            target_f = curr_f + int(round(float(seek_req["delta_seconds"]) * src_fps))
+                        elif "fraction" in seek_req and seek_req["fraction"] is not None:
+                            frac = max(0.0, min(1.0, float(seek_req["fraction"])))
+                            target_f = int(round(frac * (total_f - 1)))
+                        else:
+                            target_f = curr_f
+                        stream.seek_frame(target_f)
+                        tracker = KalmanPointTracker(max_distance=args.max_track_dist)
+                        cached_tracks = []
+                        speed_debt = 0.0
+                        need_one_frame = True
+                    elif step_req != 0:
+                        if step_req > 0:
+                            if step_req > 1:
+                                stream.seek_frame(stream_pb["current_frame"] + step_req)
+                                tracker = KalmanPointTracker(max_distance=args.max_track_dist)
+                                cached_tracks = []
+                            need_one_frame = True
+                        else:
+                            target_f = max(0, stream_pb["current_frame"] + step_req)
+                            stream.seek_frame(target_f)
+                            tracker = KalmanPointTracker(max_distance=args.max_track_dist)
+                            cached_tracks = []
+                            need_one_frame = True
+
+                # 2c. Paused idle / live-rerender path
+                if is_paused and not need_one_frame:
+                    stream_pb = stream.get_playback_info()
+                    if (rerender_flag or reinfer_needed) and last_raw_frame is not None:
+                        lh, lw = last_raw_frame.shape[:2]
+                        if reinfer_needed:
+                            points, _, inference_ms = detector.detect(
+                                last_raw_frame, threshold=detector.confidence_threshold
+                            )
+                            last_latency = inference_ms
+                            cached_points = points
+                            cached_tracks = []
+                            cached_stats = zone_mgr.evaluate(points, lw, lh, timestamp=last_raw_frame_ts)
+                        _publish_frame_outputs(
+                            raw_frame=last_raw_frame,
+                            points=cached_points,
+                            stats=cached_stats,
+                            tracks=cached_tracks,
+                            fps_val=0.0,
+                            inference_ms=last_latency,
+                            frame_ts=last_raw_frame_ts,
+                            feat=feat,
+                            curr_mid=curr_mid,
+                            stream_pb=stream_pb,
+                            is_paused=True,
+                            loop_video=loop_video,
+                            speed=speed,
+                            curr_thresh=detector.confidence_threshold,
+                            opt_thresh=opt_thresh,
+                        )
+                    else:
+                        pb_payload = {
+                            **stream_pb,
+                            "paused": True,
+                            "speed": speed,
+                            "loop": loop_video,
+                        }
+                        with state.lock:
+                            state.playback_info = pb_payload
+                            state.latest_telemetry["playback"] = pb_payload
+                            state.latest_telemetry["features"] = feat
+                            state.latest_telemetry["confidence_threshold"] = round(detector.confidence_threshold, 2)
+                            state.latest_telemetry["optimal_threshold"] = round(opt_thresh, 2)
+                            state.latest_telemetry["tripwires"] = (
+                                tripwire_mgr.get_summary_stats()
+                                if show_tripwires
+                                else {"total_in": 0, "total_out": 0, "net_flow": 0}
+                            )
+                    time.sleep(0.04)
+                    continue
 
                 # 3. Read camera frame
+                frame_start_t = time.time()
                 ret, frame, frame_ts = stream.read()
                 if not ret or frame is None:
+                    if not stream.is_live and stream.at_eof:
+                        if loop_video and not is_paused:
+                            stream.seek_frame(0)
+                            tracker = KalmanPointTracker(max_distance=args.max_track_dist)
+                            cached_tracks = []
+                            speed_debt = 0.0
+                            continue
+                        else:
+                            stream_pb = stream.get_playback_info()
+                            pb_payload = {
+                                **stream_pb,
+                                "paused": True,
+                                "speed": speed,
+                                "loop": loop_video,
+                                "at_eof": True,
+                            }
+                            with state.lock:
+                                state.paused = True
+                                state.playback_info = pb_payload
+                                state.latest_telemetry["playback"] = pb_payload
+                            time.sleep(0.05)
+                            continue
                     if stream.stopped:
                         break
                     time.sleep(0.01)
                     continue
 
+                last_raw_frame = frame
+                last_raw_frame_ts = frame_ts
                 frame_idx += 1
                 fps_count += 1
                 now = time.time()
@@ -316,7 +603,7 @@ def surveillance_worker(args):
                 h, w = frame.shape[:2]
 
                 # 4. Deep Inference
-                if frame_idx % args.downsample == 0:
+                if frame_idx % args.downsample == 0 or need_one_frame or reinfer_needed:
                     points, scores, inference_ms = detector.detect(frame, threshold=detector.confidence_threshold)
                     last_latency = inference_ms
                     cached_points = points
@@ -355,52 +642,27 @@ def surveillance_worker(args):
                     stats = cached_stats
                     inference_ms = last_latency
 
-                # 5. Render HUD with active feature toggles
-                annotated = zone_mgr.render_overlay(
-                    frame=frame,
+                # 5-7. Render HUD, Density Heatmap & Compress JPEG + Update Telemetry
+                stream_pb = stream.get_playback_info()
+                _publish_frame_outputs(
+                    raw_frame=frame,
                     points=points,
                     stats=stats,
-                    fps=fps,
+                    tracks=tracks,
+                    fps_val=fps,
                     inference_ms=inference_ms,
-                    camera_name=args.camera_name,
-                    tracks=tracks if show_tracking else None,
-                    tripwire_manager=tripwire_mgr if show_tripwires else None,
-                    timestamp=frame_ts,
-                    show_trajectories=show_trajectories and show_tracking,
-                    show_track_ids=show_track_ids and show_tracking,
-                    show_zones=show_zones,
-                    show_points=show_points,
+                    frame_ts=frame_ts,
+                    feat=feat,
+                    curr_mid=curr_mid,
+                    stream_pb=stream_pb,
+                    is_paused=is_paused,
+                    loop_video=loop_video,
+                    speed=speed,
+                    curr_thresh=detector.confidence_threshold,
+                    opt_thresh=opt_thresh,
                 )
 
-                # 6. Generate Standalone Side-Panel Heatmap Matrix
-                heatmap_img = ZoneManager.generate_density_heatmap(points, w, h, out_w=400, out_h=225)
-                ret_hm, hm_bytes = cv2.imencode(".jpg", heatmap_img, [cv2.IMWRITE_JPEG_QUALITY, 80])
-                if ret_hm:
-                    with state.lock:
-                        state.latest_heatmap_jpeg = hm_bytes.tobytes()
-
-                # 7. Compress Main Annotated Video to JPEG for Web Stream
-                ret_enc, jpeg_bytes = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
-                if ret_enc:
-                    with state.lock:
-                        state.latest_frame_jpeg = jpeg_bytes.tobytes()
-                        state.latest_telemetry = {
-                            "camera_name": args.camera_name,
-                            "active_source_name": state.active_source_name,
-                            "active_model": curr_mid,
-                            "active_model_name": AVAILABLE_MODELS.get(curr_mid, {}).get("name", "Unknown"),
-                            "total_scene_count": stats.get("total_scene_count", 0),
-                            "fps": round(fps, 1),
-                            "latency_ms": round(inference_ms, 1),
-                            "has_active_alert": stats.get("has_active_alert", False),
-                            "alerting_zones": stats.get("alerting_zones", []),
-                            "zones": stats.get("zones", {}),
-                            "tripwires": tripwire_mgr.get_summary_stats() if show_tripwires else {"total_in": 0, "total_out": 0, "net_flow": 0},
-                            "timestamp": frame_ts,
-                            "features": feat,
-                        }
-
-                # 7. Periodic Telemetry to DB
+                # 8. Periodic Telemetry to DB
                 if frame_idx % 30 == 0:
                     db.log_telemetry(
                         camera_id=args.camera_name,
@@ -411,8 +673,21 @@ def surveillance_worker(args):
                         timestamp=frame_ts
                     )
 
-                if is_file:
-                    time.sleep(0.015)
+                # 9. Playback speed pacing for video files
+                if is_file and not is_paused and not need_one_frame and speed > 0:
+                    target_dt = 1.0 / (max(1.0, stream.source_fps) * speed)
+                    elapsed = time.time() - frame_start_t
+                    if elapsed < target_dt:
+                        time.sleep(target_dt - elapsed)
+                    elif speed > 1.0:
+                        speed_debt += (elapsed / target_dt) - 1.0
+                        skip_n = min(int(speed_debt), 4)
+                        if skip_n > 0:
+                            speed_debt -= skip_n
+                            for _ in range(skip_n):
+                                s_ret, _, _ = stream.read()
+                                if not s_ret:
+                                    break
 
         finally:
             stream.stop()
@@ -692,10 +967,134 @@ async def toggle_feature(req: FeatureToggleRequest):
     with state.lock:
         if req.feature in state.features:
             state.features[req.feature] = req.enabled
+            state.rerender_needed = True
             logger.info(f"Feature toggled: {req.feature} -> {req.enabled}")
             return {"status": "ok", "feature": req.feature, "enabled": req.enabled, "features": state.features}
         else:
             raise HTTPException(status_code=400, detail=f"Unknown feature toggle: {req.feature}")
+
+
+@app.post("/api/playback/pause")
+async def playback_pause(req: PauseRequest = PauseRequest()):
+    """Pause, resume, or toggle playback."""
+    with state.lock:
+        new_paused = (not state.paused) if req.paused is None else bool(req.paused)
+        state.paused = new_paused
+        if not new_paused and state.playback_info.get("at_eof") and not state.playback_info.get("is_live"):
+            state.seek_request = {"frame": 0}
+        state.playback_info["paused"] = new_paused
+        state.latest_telemetry["playback"] = dict(state.playback_info)
+    return {"status": "ok", "paused": new_paused}
+
+
+@app.post("/api/playback/seek")
+async def playback_seek(req: SeekRequest):
+    """Seek to a frame, timestamp, delta seconds, or normalized fraction."""
+    with state.lock:
+        if state.playback_info.get("is_live"):
+            raise HTTPException(status_code=400, detail="Seeking is only supported for video file sources.")
+        seek_dict: Dict[str, Any] = {}
+        if req.frame is not None:
+            seek_dict["frame"] = req.frame
+        elif req.seconds is not None:
+            seek_dict["seconds"] = req.seconds
+        elif req.delta_seconds is not None:
+            seek_dict["delta_seconds"] = req.delta_seconds
+        elif req.fraction is not None:
+            seek_dict["fraction"] = req.fraction
+        else:
+            raise HTTPException(status_code=400, detail="Provide frame, seconds, delta_seconds, or fraction.")
+        state.seek_request = seek_dict
+    return {"status": "ok", "seek": seek_dict}
+
+
+@app.post("/api/playback/step")
+async def playback_step(req: StepRequest = StepRequest()):
+    """Step backward or forward by N frames (auto-pauses playback)."""
+    if req.frames == 0:
+        raise HTTPException(status_code=400, detail="Step frames must be non-zero.")
+    with state.lock:
+        if state.playback_info.get("is_live"):
+            raise HTTPException(status_code=400, detail="Frame stepping is only supported for video file sources.")
+        state.paused = True
+        state.step_requested = int(req.frames)
+        state.playback_info["paused"] = True
+        state.latest_telemetry["playback"] = dict(state.playback_info)
+    return {"status": "ok", "paused": True, "frames": req.frames}
+
+
+@app.post("/api/playback/speed")
+async def playback_speed(req: SpeedRequest):
+    """Set video playback speed multiplier (0.0 = uncapped/max)."""
+    allowed = {0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 4.0}
+    if req.speed not in allowed:
+        raise HTTPException(status_code=400, detail=f"Unsupported speed {req.speed}. Choose from {sorted(allowed)}.")
+    with state.lock:
+        state.playback_speed = float(req.speed)
+        state.playback_info["speed"] = float(req.speed)
+        state.latest_telemetry["playback"] = dict(state.playback_info)
+    return {"status": "ok", "speed": req.speed}
+
+
+@app.post("/api/playback/loop")
+async def playback_loop(req: LoopRequest):
+    """Enable or disable looping at end of video."""
+    with state.lock:
+        state.loop_video = bool(req.loop)
+        state.playback_info["loop"] = bool(req.loop)
+        state.latest_telemetry["playback"] = dict(state.playback_info)
+    return {"status": "ok", "loop": req.loop}
+
+
+@app.post("/api/playback/restart")
+async def playback_restart(req: RestartRequest = RestartRequest()):
+    """Restart video from frame 0 and resume playback."""
+    with state.lock:
+        if state.playback_info.get("is_live"):
+            raise HTTPException(status_code=400, detail="Restart is only supported for video file sources.")
+        state.seek_request = {"frame": 0}
+        state.paused = False
+        if req.reset_counters:
+            state.reset_stats_requested = True
+        state.playback_info["paused"] = False
+        state.latest_telemetry["playback"] = dict(state.playback_info)
+    return {"status": "ok", "paused": False}
+
+
+@app.post("/api/stats/reset")
+async def reset_stats():
+    """Reset tripwire footfall counters, tracker trajectories, and alert cooldowns."""
+    with state.lock:
+        state.reset_stats_requested = True
+    return {"status": "ok"}
+
+
+@app.post("/api/threshold")
+async def set_threshold(req: ThresholdRequest):
+    """Set or reset (threshold=null) the detection confidence threshold."""
+    if req.threshold is not None and not (0.05 <= req.threshold <= 0.95):
+        raise HTTPException(status_code=400, detail="Threshold must be between 0.05 and 0.95.")
+    with state.lock:
+        state.threshold_override = round(float(req.threshold), 2) if req.threshold is not None else None
+        state.rerender_needed = True
+        curr_mid = state.active_model_id
+    opt = AVAILABLE_MODELS.get(curr_mid, {}).get("optimal_threshold", 0.50)
+    return {"status": "ok", "threshold": req.threshold if req.threshold is not None else opt, "is_auto": req.threshold is None}
+
+
+@app.get("/api/snapshot/current")
+async def capture_current_snapshot():
+    """Download the latest annotated surveillance frame as a JPEG image."""
+    with state.lock:
+        frame_bytes = state.latest_frame_jpeg
+    if not frame_bytes:
+        raise HTTPException(status_code=503, detail="No video frame available yet.")
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    return Response(
+        content=frame_bytes,
+        media_type="image/jpeg",
+        headers={"Content-Disposition": f'attachment; filename="deepcrowd_snapshot_{ts}.jpg"'},
+    )
 
 
 @app.get("/api/alerts")

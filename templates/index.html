@@ -486,6 +486,7 @@
     #video-card-container:fullscreen .video-viewport,
     #video-card-container:-webkit-full-screen .video-viewport {
       flex: 1;
+      min-height: 0;
       width: 100%;
       height: 100%;
       border-radius: 0;
@@ -773,6 +774,514 @@
       cursor: pointer;
       font-size: 1.2rem;
     }
+
+    /* Screen-reader only utility */
+    .sr-only {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    /* Header Paused State */
+    .status-badge.paused {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--warning);
+    }
+
+    .status-badge.paused .status-dot {
+      background: var(--warning);
+      box-shadow: 0 0 8px var(--warning);
+      animation: none;
+    }
+
+    /* Viewport Paused Pill */
+    .video-paused-pill {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      z-index: 40;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: rgba(17, 24, 39, 0.86);
+      border: 1px solid rgba(245, 158, 11, 0.65);
+      color: #fcd34d;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+
+    .video-paused-pill[hidden] {
+      display: none;
+    }
+
+    /* Brand-Consistent Range Sliders */
+    input[type="range"].qol-slider {
+      --slider-track-size: 0.45rem;
+      --slider-thumb-size: 1rem;
+      --slider-track-radius: 999px;
+      --slider-thumb-radius: 50%;
+      --slider-track-color: #28354d;
+      --slider-fill-color: var(--accent);
+      --slider-thumb-color: #e0f2fe;
+      --slider-direction: to right;
+      --attr-min: attr(min type(<number>), 0);
+      --attr-max: attr(max type(<number>), 100);
+      --control-value: attr(value type(<number>), 0);
+      --slider-progress: calc(
+        progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+      );
+
+      appearance: none;
+      inline-size: 100%;
+      block-size: 1.85rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    @supports not (opacity: progress(1, 0, 100)) {
+      input[type="range"].qol-slider {
+        --slider-progress: calc(
+          (var(--control-value) - var(--attr-min)) /
+          max(0.0001, (var(--attr-max) - var(--attr-min))) * 100%
+        );
+      }
+    }
+
+    input[type="range"].qol-slider::-webkit-slider-runnable-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: linear-gradient(
+        var(--slider-direction),
+        var(--slider-fill-color) var(--slider-progress),
+        var(--slider-track-color) var(--slider-progress)
+      );
+    }
+
+    input[type="range"].qol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      margin-block-start: calc(
+        (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+      );
+      border: 2px solid var(--slider-fill-color);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+      box-shadow: 0 0 8px rgba(6, 182, 212, 0.45);
+    }
+
+    input[type="range"].qol-slider::-moz-range-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-track-color);
+    }
+
+    input[type="range"].qol-slider::-moz-range-progress {
+      block-size: var(--slider-track-size);
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-fill-color);
+    }
+
+    input[type="range"].qol-slider::-moz-range-thumb {
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      border: 2px solid var(--slider-fill-color);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+    }
+
+    input[type="range"].qol-slider:focus-visible {
+      outline: 2px solid var(--slider-fill-color);
+      outline-offset: 4px;
+    }
+
+    input[type="range"].qol-slider[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Video Playback Bar & Toolbar */
+    .playback-bar {
+      background: #0d1424;
+      border-top: 1px solid var(--card-border);
+      padding: 10px 16px 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seek-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .seek-slider {
+      flex: 1;
+      min-inline-size: 120px;
+    }
+
+    .playback-time,
+    .playback-frames {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .playback-time strong {
+      color: var(--text-main);
+    }
+
+    .playback-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-separator {
+      inline-size: 1px;
+      block-size: 22px;
+      border-inline-start: 1px solid #2b3954;
+      margin-inline: 2px;
+    }
+
+    .tb-btn {
+      min-inline-size: 34px;
+      min-block-size: 32px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid #2b3954;
+      background: #162033;
+      color: var(--text-main);
+      font-size: 0.80rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .tb-btn-primary {
+      background: rgba(6, 182, 212, 0.16);
+      border-color: rgba(6, 182, 212, 0.55);
+      color: #a5f3fc;
+      min-inline-size: 82px;
+    }
+
+    .tb-btn-primary[aria-pressed="true"] {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: var(--warning);
+      color: #fde68a;
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+    }
+
+    .tb-btn[aria-pressed="true"]:not(.tb-btn-primary) {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: var(--emerald);
+      color: #a7f3d0;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
+    }
+
+    .tb-btn[aria-disabled="true"] {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .tb-btn:focus-visible,
+    .tb-select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tb-select {
+      min-block-size: 32px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid #2b3954;
+      background: #162033;
+      color: var(--text-main);
+      font-size: 0.80rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      .tb-btn:not([aria-disabled="true"]):hover {
+        background: #21304b;
+        border-color: var(--accent);
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .tb-btn,
+      .tb-select {
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .tb-btn {
+        min-inline-size: 40px;
+        min-block-size: 40px;
+      }
+      .tb-select {
+        min-block-size: 40px;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .tb-btn[aria-pressed="true"] {
+        background: Highlight;
+        color: HighlightText;
+        border-color: ButtonText;
+      }
+      .toolbar-separator {
+        border-inline-start-color: ButtonText;
+      }
+    }
+
+    /* Threshold Control Pill */
+    .threshold-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #182234;
+      border: 1px solid #28354d;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.80rem;
+      font-weight: 600;
+    }
+
+    .threshold-control input[type="range"].qol-slider {
+      inline-size: 96px;
+      block-size: 1.5rem;
+    }
+
+    .threshold-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      min-inline-size: 36px;
+      text-align: center;
+    }
+
+    .btn-mini-auto {
+      background: #23314a;
+      color: var(--text-muted);
+      border: 1px solid #334566;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-mini-auto:hover {
+      color: var(--text-main);
+      border-color: var(--accent);
+    }
+
+    /* Fullscreen quick buttons */
+    .fs-btn-mini {
+      background: #182234;
+      color: var(--text-main);
+      border: 1px solid #334566;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .fs-btn-mini:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Native Modal Dialog for Keyboard Shortcuts */
+    dialog#shortcuts-dialog {
+      margin: auto;
+      padding: 0;
+      max-inline-size: min(540px, 92vw);
+      inline-size: 100%;
+      border-radius: 12px;
+      border: 1px solid #2d3e5e;
+      background: var(--card-bg);
+      color: var(--text-main);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    dialog#shortcuts-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog#shortcuts-dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog#shortcuts-dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(4, 8, 16, 0.76);
+      backdrop-filter: blur(4px);
+    }
+
+    .shortcuts-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .shortcuts-header h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .shortcuts-body {
+      padding: 16px 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 18px;
+      font-size: 0.85rem;
+    }
+
+    .shortcut-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .kbd-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #1e293b;
+      border: 1px solid #3b4b69;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #a5f3fc;
+    }
+
+    .shortcuts-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* Persistent/Auto-Dismiss Toast Region */
+    #toast-region {
+      position: fixed;
+      inset-block-end: 20px;
+      inset-inline-end: 20px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-inline-size: min(360px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+
+    .qol-toast[popover="manual"] {
+      position: static;
+      margin: 0;
+      inset: auto;
+      pointer-events: auto;
+      background: #131c2e;
+      color: var(--text-main);
+      border: 1px solid #2f4162;
+      border-inline-start: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      font-size: 0.84rem;
+      line-height: 1.35;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease, display 0.2s ease;
+      transition-behavior: allow-discrete;
+    }
+
+    .qol-toast[popover="manual"]:is(:popover-open, .\:popover-open) {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @supports not selector(:popover-open) {
+      .qol-toast[popover="manual"]:not(.\:popover-open) {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .qol-toast[popover="manual"] {
+        transition: none;
+        transform: none;
+      }
+    }
+
+    .qol-toast.toast-success { border-inline-start-color: var(--emerald); }
+    .qol-toast.toast-warn { border-inline-start-color: var(--warning); }
+    .qol-toast.toast-error { border-inline-start-color: var(--alert-red); }
+
+    .qol-toast-close {
+      background: transparent;
+      border: 1px solid #334566;
+      color: var(--text-muted);
+      border-radius: 6px;
+      min-inline-size: 26px;
+      min-block-size: 26px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .qol-toast-close:hover,
+    .qol-toast-close:focus-visible {
+      color: #fff;
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
   </style>
 </head>
 <body>
@@ -935,6 +1444,23 @@
             <span>🔴 Head Points</span>
           </label>
 
+          <!-- Track IDs Toggle -->
+          <label class="toggle-pill" title="Toggle Kalman Track ID Labels (#ID)">
+            <span class="switch">
+              <input type="checkbox" id="toggle-show_track_ids" checked onchange="onToggleFeature('show_track_ids', this.checked)">
+              <span class="slider"></span>
+            </span>
+            <span>🏷️ Track IDs</span>
+          </label>
+
+          <!-- Confidence Threshold Slider -->
+          <div class="threshold-control" title="Adjust detection confidence threshold (lower = more sensitive, higher = stricter)">
+            <label for="threshold-slider">🎯 Sensitivity</label>
+            <input type="range" id="threshold-slider" class="qol-slider" min="0.15" max="0.90" step="0.05" value="0.50" aria-label="Detection confidence threshold">
+            <span id="threshold-value" class="threshold-readout">0.50</span>
+            <button type="button" class="btn-mini-auto" id="threshold-auto-btn" onclick="resetThresholdAuto()" title="Reset to active model's optimal threshold">Auto</button>
+          </div>
+
         </div>
       </div>
     </div>
@@ -962,8 +1488,9 @@
               </button>
             </div>
           </div>
-          <div class="video-viewport" id="video-viewport" ondblclick="toggleFullScreen()" title="Double click to toggle Fullscreen">
+          <div class="video-viewport" id="video-viewport" ondblclick="toggleFullScreen()" title="Double click to toggle Fullscreen (Space to Pause/Play)">
             <img src="/video_feed" alt="Surveillance Stream" id="stream-img" onerror="this.src='';">
+            <div id="video-paused-pill" class="video-paused-pill" hidden>⏸ PAUSED</div>
             
             <!-- Fullscreen Floating HUD Overlay -->
             <div id="fs-floating-bar" class="fs-floating-bar">
@@ -979,9 +1506,50 @@
                 <span style="color: var(--text-muted);">Speed:</span>
                 <strong id="fs-fps">0.0</strong> FPS
               </div>
-              <button onclick="toggleFullScreen()" class="btn-fullscreen-exit" title="Exit Fullscreen (Esc)">
+              <button type="button" id="fs-pause-btn" onclick="togglePause()" class="fs-btn-mini" title="Play / Pause (Space)">⏸ Pause</button>
+              <button type="button" onclick="seekDelta(-5)" class="fs-btn-mini" title="Jump Back 5s (J / Left Arrow)">⏪ -5s</button>
+              <button type="button" onclick="seekDelta(5)" class="fs-btn-mini" title="Jump Forward 5s (L / Right Arrow)">+5s ⏩</button>
+              <button type="button" onclick="captureSnapshot()" class="fs-btn-mini" title="Capture Snapshot (S)">📸</button>
+              <button type="button" onclick="toggleFullScreen()" class="btn-fullscreen-exit" title="Exit Fullscreen (Esc)">
                 ✕ Exit Fullscreen
               </button>
+            </div>
+          </div>
+
+          <!-- Video Playback Seekbar & QoL Toolbar -->
+          <div class="playback-bar" id="playback-bar">
+            <div class="seek-row">
+              <input type="range" id="seek-slider" class="qol-slider seek-slider" min="0" max="100" step="1" value="0" aria-label="Seek video timeline" aria-valuetext="00:00 of 00:00">
+              <span class="playback-time" id="playback-time"><strong>00:00</strong> / 00:00</span>
+              <span class="playback-frames" id="playback-frames">Frame 0 / 0</span>
+            </div>
+
+            <div class="playback-toolbar" id="playback-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Video playback and quality of life controls" aria-controls="stream-img">
+              <div class="toolbar-group" role="group" aria-label="Transport controls">
+                <button type="button" class="tb-btn" id="btn-restart" data-file-only="true" onclick="restartVideo()" aria-label="Restart video" title="Restart Video (R)">↺</button>
+                <button type="button" class="tb-btn" id="btn-back5" data-file-only="true" onclick="seekDelta(-5)" aria-label="Jump backward 5 seconds" title="Back 5s (J or ←)">⏪ -5s</button>
+                <button type="button" class="tb-btn" id="btn-step-back" data-file-only="true" onclick="stepFrames(-1)" aria-label="Step backward 1 frame" title="Previous Frame (,)">⏮ -1f</button>
+                <button type="button" class="tb-btn tb-btn-primary" id="btn-play-pause" aria-pressed="false" onclick="togglePause()" aria-label="Pause or resume video" title="Play / Pause (Space or K)">⏸ Pause</button>
+                <button type="button" class="tb-btn" id="btn-step-fwd" data-file-only="true" onclick="stepFrames(1)" aria-label="Step forward 1 frame" title="Next Frame (.)">+1f ⏭</button>
+                <button type="button" class="tb-btn" id="btn-fwd5" data-file-only="true" onclick="seekDelta(5)" aria-label="Jump forward 5 seconds" title="Forward 5s (L or →)">+5s ⏩</button>
+              </div>
+
+              <span class="toolbar-separator" role="separator" aria-orientation="vertical"></span>
+
+              <div class="toolbar-group" role="group" aria-label="Playback speed and utilities">
+                <select id="speed-select" class="tb-select" data-file-only="true" onchange="setPlaybackSpeed(parseFloat(this.value))" aria-label="Playback speed" title="Playback Speed">
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2.0×</option>
+                  <option value="0">Max</option>
+                </select>
+                <button type="button" class="tb-btn" id="btn-loop" data-file-only="true" aria-pressed="true" onclick="toggleLoop()" aria-label="Toggle loop playback" title="Loop Video (M)">🔁 Loop</button>
+                <button type="button" class="tb-btn" id="btn-snapshot" onclick="captureSnapshot()" aria-label="Capture frame snapshot" title="Save Annotated Snapshot (S)">📸 Snapshot</button>
+                <button type="button" class="tb-btn" id="btn-reset-stats" onclick="resetCountersAndChart()" aria-label="Reset tripwire counters and chart" title="Reset Tripwire Counters & Chart">🧹 Reset Stats</button>
+                <button type="button" class="tb-btn" id="btn-shortcuts" onclick="openShortcutsDialog()" aria-label="Keyboard shortcuts help" title="Keyboard Shortcuts (?)">⌨️ ?</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1056,6 +1624,42 @@
       <div style="padding: 14px 20px;" id="modal-caption">Incident Snapshot Details</div>
     </div>
   </div>
+
+  <!-- Native Modal Dialog for Keyboard Shortcuts -->
+  <dialog id="shortcuts-dialog" closedby="any" aria-labelledby="shortcuts-title">
+    <div class="shortcuts-header">
+      <h1 id="shortcuts-title">⌨️ Video & Dashboard Shortcuts</h1>
+    </div>
+    <div class="shortcuts-body">
+      <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-chip">Space / K</span></div>
+      <div class="shortcut-row"><span>Jump Back 5s</span><span class="kbd-chip">J / ←</span></div>
+      <div class="shortcut-row"><span>Jump Forward 5s</span><span class="kbd-chip">L / →</span></div>
+      <div class="shortcut-row"><span>Previous Frame</span><span class="kbd-chip">,</span></div>
+      <div class="shortcut-row"><span>Next Frame</span><span class="kbd-chip">.</span></div>
+      <div class="shortcut-row"><span>Restart Video</span><span class="kbd-chip">R</span></div>
+      <div class="shortcut-row"><span>Toggle Loop</span><span class="kbd-chip">M</span></div>
+      <div class="shortcut-row"><span>Save Snapshot</span><span class="kbd-chip">S</span></div>
+      <div class="shortcut-row"><span>Toggle Fullscreen</span><span class="kbd-chip">F</span></div>
+      <div class="shortcut-row"><span>Open Shortcuts</span><span class="kbd-chip">?</span></div>
+    </div>
+    <div class="shortcuts-footer">
+      <form method="dialog">
+        <button type="submit" class="tb-btn tb-btn-primary" autofocus>Close</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Toast Notifications Region -->
+  <div id="toast-region" role="region" aria-label="Notifications"></div>
+  <p class="sr-only">Status announcements</p>
+  <div id="toast-live-region" class="sr-only" aria-live="polite"></div>
+
+  <script type="module">
+    // Conditionally polyfill Popover API only when native support is missing
+    if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
+      import("https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js").catch(() => {});
+    }
+  </script>
 
   <script>
     // Live Clock
@@ -1438,6 +2042,537 @@
       });
     }
 
+    // ------------------------------------------------------------------
+    // Range Slider CSS Sync & Cross-Browser Progressive Fallbacks
+    // ------------------------------------------------------------------
+    function syncSliderProps(slider) {
+      if (!slider) return;
+      slider.style.setProperty('--attr-min', slider.min || 0);
+      slider.style.setProperty('--attr-max', slider.max || 100);
+      slider.style.setProperty('--control-value', slider.value);
+    }
+
+    const seekSlider = document.getElementById('seek-slider');
+    const thresholdSlider = document.getElementById('threshold-slider');
+    syncSliderProps(seekSlider);
+    syncSliderProps(thresholdSlider);
+
+    // Roving-tabindex fallback only when native focusgroup is unsupported
+    if (!('focusGroup' in HTMLElement.prototype)) {
+      const bar = document.getElementById('playback-toolbar');
+      if (bar) {
+        const items = Array.from(bar.querySelectorAll('button, select'));
+        items.forEach((el, idx) => { el.tabIndex = idx === 0 ? 0 : -1; });
+        bar.addEventListener('focusin', ({ target }) => {
+          if (items.includes(target)) {
+            items.forEach(el => { el.tabIndex = (el === target) ? 0 : -1; });
+          }
+        });
+        bar.addEventListener('keydown', (e) => {
+          if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+          // Allow native ArrowLeft/Right inside <select> only if user didn't want toolbar nav;
+          // standard toolbar roving focuses next/prev control across groups.
+          const currentIdx = items.indexOf(document.activeElement);
+          if (currentIdx === -1) return;
+          const rtl = getComputedStyle(bar).direction === 'rtl';
+          let nextIdx = currentIdx;
+          if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = items.length - 1;
+          else if (e.key === 'ArrowRight') nextIdx = (currentIdx + (rtl ? -1 : 1) + items.length) % items.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (currentIdx + (rtl ? 1 : -1) + items.length) % items.length;
+          e.preventDefault();
+          items[nextIdx].focus();
+        });
+      }
+    }
+
+    // Dialog closedby="any" fallback when unsupported (e.g. Safari)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outsideDialog = (e, dlg) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      document.querySelectorAll('dialog[closedby="any"]').forEach(dlg => {
+        let pressedOutside = false;
+        dlg.addEventListener('pointerdown', (e) => { pressedOutside = outsideDialog(e, dlg); });
+        dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outsideDialog(e, dlg)) dlg.close(); });
+      });
+    }
+
+    function openShortcutsDialog() {
+      const dlg = document.getElementById('shortcuts-dialog');
+      if (dlg && !dlg.open) dlg.showModal();
+    }
+
+    // ------------------------------------------------------------------
+    // Non-Intrusive Toast Notifications (popover="manual" + live region)
+    // ------------------------------------------------------------------
+    function showToast(message, variant = 'info', durationMs = 2600) {
+      const shortcutsDlg = document.getElementById('shortcuts-dialog');
+      if (shortcutsDlg && shortcutsDlg.open) return;
+
+      const region = document.getElementById('toast-region');
+      const liveRegion = document.getElementById('toast-live-region');
+      if (!region) return;
+
+      // Keep at most 3 stacked toasts
+      while (region.children.length >= 3) {
+        const oldest = region.firstElementChild;
+        try { oldest.hidePopover?.(); } catch (_) {}
+        oldest.remove();
+      }
+
+      const toast = document.createElement('div');
+      toast.className = `qol-toast toast-${variant}`;
+      toast.setAttribute('popover', 'manual');
+
+      const msgSpan = document.createElement('span');
+      msgSpan.textContent = message;
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'qol-toast-close';
+      closeBtn.setAttribute('aria-label', 'Dismiss notification');
+      closeBtn.textContent = '✕';
+
+      let timerId = null;
+      const dismiss = () => {
+        if (timerId) clearTimeout(timerId);
+        const hadFocus = toast.contains(document.activeElement);
+        const nextToast = toast.nextElementSibling || toast.previousElementSibling;
+        try { toast.hidePopover?.(); } catch (_) {}
+        toast.classList.remove(':popover-open');
+        toast.remove();
+        if (hadFocus && nextToast) {
+          nextToast.querySelector('button')?.focus();
+        }
+      };
+
+      closeBtn.addEventListener('click', dismiss);
+      toast.append(msgSpan, closeBtn);
+      region.appendChild(toast);
+
+      try {
+        if (typeof toast.showPopover === 'function') {
+          toast.showPopover();
+        } else {
+          toast.classList.add(':popover-open');
+        }
+      } catch (_) {
+        toast.classList.add(':popover-open');
+      }
+
+      if (typeof document.ariaNotify === 'function') {
+        document.ariaNotify(message);
+      } else if (liveRegion) {
+        liveRegion.textContent = '';
+        setTimeout(() => { liveRegion.textContent = message; }, 20);
+      }
+
+      const startTimer = () => {
+        if (durationMs > 0) timerId = setTimeout(dismiss, durationMs);
+      };
+      const pauseTimer = () => {
+        if (timerId) { clearTimeout(timerId); timerId = null; }
+      };
+      toast.addEventListener('mouseenter', pauseTimer);
+      toast.addEventListener('mouseleave', startTimer);
+      toast.addEventListener('focusin', pauseTimer);
+      toast.addEventListener('focusout', () => {
+        if (!toast.contains(document.activeElement)) startTimer();
+      });
+      startTimer();
+    }
+
+    // ------------------------------------------------------------------
+    // Playback & Quality-of-Life Controls
+    // ------------------------------------------------------------------
+    let playbackState = {
+      paused: false,
+      is_live: false,
+      current_frame: 0,
+      total_frames: 0,
+      fps: 30,
+      current_sec: 0,
+      duration_sec: 0,
+      speed: 1.0,
+      loop: true,
+      at_eof: false
+    };
+    let isScrubbingSeek = false;
+    let isAdjustingThreshold = false;
+    let thresholdDebounceTimer = null;
+
+    function formatTimeSec(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      const mm = String(mins).padStart(2, '0');
+      const ss = String(rem).padStart(2, '0');
+      return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function applyPlaybackUI(pb) {
+      if (!pb) return;
+      playbackState = { ...playbackState, ...pb };
+      const isPaused = !!pb.paused;
+      const isLive = !!pb.is_live;
+
+      // Header LIVE / PAUSED badge
+      const camStatus = document.getElementById('camera-status');
+      const camLabel = document.getElementById('camera-label');
+      if (camStatus && camLabel) {
+        camStatus.classList.toggle('paused', isPaused);
+        const camName = camLabel.dataset.cameraName || 'CAM-01-MALL';
+        camLabel.textContent = `${isPaused ? 'PAUSED' : 'LIVE'} | ${camName}`;
+      }
+
+      // Video paused overlay pill
+      const pausedPill = document.getElementById('video-paused-pill');
+      if (pausedPill) {
+        pausedPill.hidden = !isPaused;
+        pausedPill.textContent = pb.at_eof ? '⏹ ENDED' : '⏸ PAUSED';
+      }
+
+      // Play/Pause buttons (toolbar + fullscreen HUD)
+      const ppBtn = document.getElementById('btn-play-pause');
+      if (ppBtn) {
+        ppBtn.setAttribute('aria-pressed', String(isPaused));
+        ppBtn.textContent = isPaused ? '▶ Play' : '⏸ Pause';
+      }
+      const fsPpBtn = document.getElementById('fs-pause-btn');
+      if (fsPpBtn) {
+        fsPpBtn.textContent = isPaused ? '▶ Play' : '⏸ Pause';
+      }
+
+      // Loop button
+      const loopBtn = document.getElementById('btn-loop');
+      if (loopBtn) {
+        loopBtn.setAttribute('aria-pressed', String(!!pb.loop));
+      }
+
+      // Speed selector
+      const spdSel = document.getElementById('speed-select');
+      if (spdSel && document.activeElement !== spdSel && pb.speed !== undefined) {
+        const targetVal = String(pb.speed);
+        if (Array.from(spdSel.options).some(o => o.value === targetVal)) {
+          spdSel.value = targetVal;
+        }
+      }
+
+      // Disable file-only controls gracefully via aria-disabled during live webcam/RTSP
+      document.querySelectorAll('[data-file-only="true"]').forEach(el => {
+        el.setAttribute('aria-disabled', String(isLive));
+        if (el.tagName === 'SELECT') el.disabled = isLive;
+      });
+      if (seekSlider) {
+        seekSlider.setAttribute('aria-disabled', String(isLive));
+        seekSlider.disabled = isLive;
+      }
+
+      // Seekbar + Time/Frame readout
+      const timeEl = document.getElementById('playback-time');
+      const framesEl = document.getElementById('playback-frames');
+      if (isLive) {
+        if (timeEl) timeEl.innerHTML = '<strong style="color: var(--emerald);">● LIVE STREAM</strong>';
+        if (framesEl) framesEl.textContent = 'Real-Time';
+        if (seekSlider) {
+          seekSlider.max = 100;
+          seekSlider.value = 100;
+          seekSlider.setAttribute('aria-valuetext', 'Live stream');
+          syncSliderProps(seekSlider);
+        }
+      } else {
+        const totalFrames = Math.max(0, pb.total_frames || 0);
+        const currFrame = Math.max(0, Math.min(pb.current_frame || 0, Math.max(0, totalFrames - 1)));
+        const maxFrame = Math.max(1, totalFrames - 1);
+        if (seekSlider && !isScrubbingSeek) {
+          seekSlider.min = 0;
+          seekSlider.max = maxFrame;
+          seekSlider.value = currFrame;
+          seekSlider.setAttribute('aria-valuetext', `${formatTimeSec(pb.current_sec)} of ${formatTimeSec(pb.duration_sec)}`);
+          syncSliderProps(seekSlider);
+        }
+        if (timeEl && !isScrubbingSeek) {
+          timeEl.innerHTML = `<strong>${formatTimeSec(pb.current_sec)}</strong> / ${formatTimeSec(pb.duration_sec)}`;
+        }
+        if (framesEl && !isScrubbingSeek) {
+          framesEl.textContent = `Frame ${currFrame} / ${totalFrames}`;
+        }
+      }
+    }
+
+    async function togglePause(forceState = null) {
+      const targetPaused = forceState !== null ? forceState : !playbackState.paused;
+      applyPlaybackUI({ ...playbackState, paused: targetPaused });
+      try {
+        const resp = await fetch('/api/playback/pause', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paused: targetPaused })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          applyPlaybackUI({ ...playbackState, paused: data.paused });
+        }
+      } catch (e) {
+        console.error('Pause toggle failed', e);
+      }
+    }
+
+    async function seekDelta(deltaSec) {
+      if (playbackState.is_live) {
+        showToast('Seeking is unavailable on live camera streams.', 'warn');
+        return;
+      }
+      try {
+        await fetch('/api/playback/seek', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ delta_seconds: deltaSec })
+        });
+      } catch (e) {
+        console.error('Seek failed', e);
+      }
+    }
+
+    async function seekToFrame(frameIdx) {
+      if (playbackState.is_live) return;
+      try {
+        await fetch('/api/playback/seek', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ frame: Math.round(frameIdx) })
+        });
+      } catch (e) {
+        console.error('Seek frame failed', e);
+      }
+    }
+
+    async function stepFrames(deltaFrames) {
+      if (playbackState.is_live) {
+        showToast('Frame stepping is unavailable on live camera streams.', 'warn');
+        return;
+      }
+      try {
+        const resp = await fetch('/api/playback/step', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ frames: deltaFrames })
+        });
+        if (resp.ok) {
+          applyPlaybackUI({ ...playbackState, paused: true });
+        }
+      } catch (e) {
+        console.error('Step frames failed', e);
+      }
+    }
+
+    async function restartVideo() {
+      if (playbackState.is_live) {
+        showToast('Restart applies to video files only.', 'warn');
+        return;
+      }
+      try {
+        await fetch('/api/playback/restart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reset_counters: false })
+        });
+        applyPlaybackUI({ ...playbackState, paused: false, current_frame: 0, current_sec: 0 });
+        showToast('Video restarted from beginning.', 'info');
+      } catch (e) {
+        console.error('Restart failed', e);
+      }
+    }
+
+    async function setPlaybackSpeed(speed) {
+      if (playbackState.is_live) return;
+      try {
+        const resp = await fetch('/api/playback/speed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ speed })
+        });
+        if (resp.ok) {
+          playbackState.speed = speed;
+          showToast(`Playback speed set to ${speed === 0 ? 'Max' : speed + '×'}`, 'info');
+        }
+      } catch (e) {
+        console.error('Speed change failed', e);
+      }
+    }
+
+    async function toggleLoop() {
+      if (playbackState.is_live) return;
+      const nextLoop = !playbackState.loop;
+      applyPlaybackUI({ ...playbackState, loop: nextLoop });
+      try {
+        await fetch('/api/playback/loop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ loop: nextLoop })
+        });
+        showToast(`Loop playback ${nextLoop ? 'enabled' : 'disabled'}.`, 'info');
+      } catch (e) {
+        console.error('Loop toggle failed', e);
+      }
+    }
+
+    async function captureSnapshot() {
+      try {
+        const resp = await fetch('/api/snapshot/current');
+        if (!resp.ok) {
+          showToast('No video frame ready for snapshot yet.', 'warn');
+          return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `deepcrowd_snapshot_${ts}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Annotated frame snapshot downloaded.', 'success');
+      } catch (e) {
+        console.error('Snapshot capture failed', e);
+        showToast('Failed to save snapshot.', 'error');
+      }
+    }
+
+    async function resetCountersAndChart() {
+      try {
+        await fetch('/api/stats/reset', { method: 'POST' });
+        chartData.labels.length = 0;
+        chartData.datasets[0].data.length = 0;
+        occupancyChart.update();
+        document.getElementById('metric-in').innerText = '0';
+        document.getElementById('metric-out').innerText = '0';
+        document.getElementById('metric-net').innerText = '+0';
+        showToast('Tripwire counters, tracks, and trend chart reset.', 'success');
+      } catch (e) {
+        console.error('Stats reset failed', e);
+        showToast('Failed to reset counters.', 'error');
+      }
+    }
+
+    async function resetThresholdAuto() {
+      isAdjustingThreshold = false;
+      try {
+        const resp = await fetch('/api/threshold', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ threshold: null })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (thresholdSlider) {
+            thresholdSlider.value = data.threshold;
+            syncSliderProps(thresholdSlider);
+          }
+          document.getElementById('threshold-value').textContent = Number(data.threshold).toFixed(2);
+          showToast(`Confidence threshold reset to model optimal (${Number(data.threshold).toFixed(2)}).`, 'info');
+        }
+      } catch (e) {
+        console.error('Threshold reset failed', e);
+      }
+    }
+
+    if (seekSlider) {
+      seekSlider.addEventListener('input', () => {
+        isScrubbingSeek = true;
+        syncSliderProps(seekSlider);
+        const f = parseInt(seekSlider.value, 10) || 0;
+        const fps = playbackState.fps || 30;
+        const sec = f / fps;
+        const timeEl = document.getElementById('playback-time');
+        const framesEl = document.getElementById('playback-frames');
+        if (timeEl) timeEl.innerHTML = `<strong>${formatTimeSec(sec)}</strong> / ${formatTimeSec(playbackState.duration_sec)}`;
+        if (framesEl) framesEl.textContent = `Frame ${f} / ${playbackState.total_frames}`;
+        seekSlider.setAttribute('aria-valuetext', `${formatTimeSec(sec)} of ${formatTimeSec(playbackState.duration_sec)}`);
+      });
+      seekSlider.addEventListener('change', async () => {
+        const f = parseInt(seekSlider.value, 10) || 0;
+        await seekToFrame(f);
+        setTimeout(() => { isScrubbingSeek = false; }, 250);
+      });
+    }
+
+    if (thresholdSlider) {
+      thresholdSlider.addEventListener('input', () => {
+        isAdjustingThreshold = true;
+        syncSliderProps(thresholdSlider);
+        const val = parseFloat(thresholdSlider.value);
+        document.getElementById('threshold-value').textContent = val.toFixed(2);
+        if (thresholdDebounceTimer) clearTimeout(thresholdDebounceTimer);
+        thresholdDebounceTimer = setTimeout(async () => {
+          try {
+            await fetch('/api/threshold', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ threshold: val })
+            });
+          } finally {
+            setTimeout(() => { isAdjustingThreshold = false; }, 300);
+          }
+        }, 120);
+      });
+    }
+
+    // Global Keyboard Shortcuts (respecting form fields, sliders, modals, and toolbar nav)
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const shortcutsDlg = document.getElementById('shortcuts-dialog');
+      const imgModal = document.getElementById('image-modal');
+      if (e.key === 'Escape' && imgModal && imgModal.classList.contains('active')) {
+        closeModal();
+        return;
+      }
+      if (shortcutsDlg?.open || imgModal?.classList.contains('active')) return;
+
+      const active = document.activeElement;
+      const tag = active?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || active?.isContentEditable) return;
+
+      const inToolbar = !!active?.closest('[role="toolbar"]');
+      if (e.key === ' ' || e.key.toLowerCase() === 'k') {
+        if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A')) return;
+        e.preventDefault();
+        togglePause();
+      } else if (e.key.toLowerCase() === 'j' || (e.key === 'ArrowLeft' && !inToolbar)) {
+        e.preventDefault();
+        seekDelta(-5);
+      } else if (e.key.toLowerCase() === 'l' || (e.key === 'ArrowRight' && !inToolbar)) {
+        e.preventDefault();
+        seekDelta(5);
+      } else if (e.key === ',') {
+        e.preventDefault();
+        stepFrames(-1);
+      } else if (e.key === '.') {
+        e.preventDefault();
+        stepFrames(1);
+      } else if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        restartVideo();
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        toggleLoop();
+      } else if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        captureSnapshot();
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFullScreen();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        openShortcutsDialog();
+      }
+    });
+
     loadModels();
     loadFeatures();
 
@@ -1476,6 +2611,23 @@
       if (fsFps) fsFps.innerText = (data.fps || 0).toFixed(1);
       const fsModel = document.getElementById('fs-model-name');
       if (fsModel && data.active_model_name) fsModel.innerText = data.active_model_name;
+
+      // Camera name & playback state sync
+      const camLabel = document.getElementById('camera-label');
+      if (camLabel && data.camera_name) {
+        camLabel.dataset.cameraName = data.camera_name;
+      }
+      if (data.playback) {
+        applyPlaybackUI(data.playback);
+      }
+
+      // Confidence threshold sync
+      if (data.confidence_threshold !== undefined && !isAdjustingThreshold && thresholdSlider && document.activeElement !== thresholdSlider) {
+        thresholdSlider.value = data.confidence_threshold;
+        syncSliderProps(thresholdSlider);
+        const tv = document.getElementById('threshold-value');
+        if (tv) tv.textContent = Number(data.confidence_threshold).toFixed(2);
+      }
 
       // Active video source sync
       if (data.active_source_name) {
@@ -1562,16 +2714,18 @@
         }
       }
 
-      // 4. Update Chart
-      const nowLabel = new Date().toLocaleTimeString();
-      chartData.labels.push(nowLabel);
-      chartData.datasets[0].data.push(data.total_scene_count || 0);
+      // 4. Update Chart (pause chart scroll while video is paused)
+      if (!data.playback || !data.playback.paused) {
+        const nowLabel = new Date().toLocaleTimeString();
+        chartData.labels.push(nowLabel);
+        chartData.datasets[0].data.push(data.total_scene_count || 0);
 
-      if (chartData.labels.length > 35) {
-        chartData.labels.shift();
-        chartData.datasets[0].data.shift();
+        if (chartData.labels.length > 35) {
+          chartData.labels.shift();
+          chartData.datasets[0].data.shift();
+        }
+        occupancyChart.update();
       }
-      occupancyChart.update();
     }
 
     // Incident Snapshots Fetcher

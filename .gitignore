@@ -71,3 +71,10 @@ uploads/
 
 # Allow keeping empty directories
 !.gitkeep
+
+# Project report deliverables and assets
+Crowd_Counting_and_Localization_Thesis_Report.html
+Crowd_Counting_and_Localization_Thesis_Report.pdf
+create_full_report.py
+report_assets/
+
