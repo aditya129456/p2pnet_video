@@ -1227,7 +1227,6 @@
       border-inline-start: 4px solid var(--accent);
       border-radius: 10px;
       padding: 10px 12px;
-      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
@@ -1241,6 +1240,7 @@
     }
 
     .qol-toast[popover="manual"]:is(:popover-open, .\:popover-open) {
+      display: flex;
       opacity: 1;
       transform: translateY(0);
     }
@@ -1456,7 +1456,7 @@
           <!-- Confidence Threshold Slider -->
           <div class="threshold-control" title="Adjust detection confidence threshold (lower = more sensitive, higher = stricter)">
             <label for="threshold-slider">🎯 Sensitivity</label>
-            <input type="range" id="threshold-slider" class="qol-slider" min="0.15" max="0.90" step="0.05" value="0.50" aria-label="Detection confidence threshold">
+            <input type="range" id="threshold-slider" class="qol-slider" min="0.15" max="0.90" step="0.01" value="0.50" aria-label="Detection confidence threshold">
             <span id="threshold-value" class="threshold-readout">0.50</span>
             <button type="button" class="btn-mini-auto" id="threshold-auto-btn" onclick="resetThresholdAuto()" title="Reset to active model's optimal threshold">Auto</button>
           </div>
@@ -1493,7 +1493,7 @@
             <div id="video-paused-pill" class="video-paused-pill" hidden>⏸ PAUSED</div>
             
             <!-- Fullscreen Floating HUD Overlay -->
-            <div id="fs-floating-bar" class="fs-floating-bar">
+            <div id="fs-floating-bar" class="fs-floating-bar" ondblclick="event.stopPropagation()">
               <div class="fs-stat-chip">
                 <span style="color: var(--text-muted);">Model:</span>
                 <strong id="fs-model-name" style="color: var(--accent);">Generalist</strong>
@@ -2072,16 +2072,18 @@
           if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
           // Allow native ArrowLeft/Right inside <select> only if user didn't want toolbar nav;
           // standard toolbar roving focuses next/prev control across groups.
-          const currentIdx = items.indexOf(document.activeElement);
+          const focusable = items.filter(el => !el.disabled);
+          if (focusable.length === 0) return;
+          const currentIdx = focusable.indexOf(document.activeElement);
           if (currentIdx === -1) return;
           const rtl = getComputedStyle(bar).direction === 'rtl';
           let nextIdx = currentIdx;
           if (e.key === 'Home') nextIdx = 0;
-          else if (e.key === 'End') nextIdx = items.length - 1;
-          else if (e.key === 'ArrowRight') nextIdx = (currentIdx + (rtl ? -1 : 1) + items.length) % items.length;
-          else if (e.key === 'ArrowLeft') nextIdx = (currentIdx + (rtl ? 1 : -1) + items.length) % items.length;
+          else if (e.key === 'End') nextIdx = focusable.length - 1;
+          else if (e.key === 'ArrowRight') nextIdx = (currentIdx + (rtl ? -1 : 1) + focusable.length) % focusable.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (currentIdx + (rtl ? 1 : -1) + focusable.length) % focusable.length;
           e.preventDefault();
-          items[nextIdx].focus();
+          focusable[nextIdx].focus();
         });
       }
     }
@@ -2202,6 +2204,7 @@
     let isScrubbingSeek = false;
     let isAdjustingThreshold = false;
     let thresholdDebounceTimer = null;
+    let playbackSyncLockUntil = 0;
 
     function formatTimeSec(sec) {
       const s = Math.max(0, Math.floor(sec || 0));
@@ -2213,8 +2216,17 @@
       return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
     }
 
-    function applyPlaybackUI(pb) {
+    function applyPlaybackUI(pb, fromServer = false) {
       if (!pb) return;
+      if (fromServer && Date.now() < playbackSyncLockUntil) {
+        // Keep optimistic local toggle state briefly so in-flight WS packets don't flicker
+        pb = {
+          ...pb,
+          paused: playbackState.paused,
+          loop: playbackState.loop,
+          speed: playbackState.speed,
+        };
+      }
       playbackState = { ...playbackState, ...pb };
       const isPaused = !!pb.paused;
       const isLive = !!pb.is_live;
@@ -2255,9 +2267,9 @@
       // Speed selector
       const spdSel = document.getElementById('speed-select');
       if (spdSel && document.activeElement !== spdSel && pb.speed !== undefined) {
-        const targetVal = String(pb.speed);
-        if (Array.from(spdSel.options).some(o => o.value === targetVal)) {
-          spdSel.value = targetVal;
+        const matchOpt = Array.from(spdSel.options).find(o => Math.abs(parseFloat(o.value) - pb.speed) < 1e-3);
+        if (matchOpt) {
+          spdSel.value = matchOpt.value;
         }
       }
 
@@ -2305,6 +2317,7 @@
 
     async function togglePause(forceState = null) {
       const targetPaused = forceState !== null ? forceState : !playbackState.paused;
+      playbackSyncLockUntil = Date.now() + 500;
       applyPlaybackUI({ ...playbackState, paused: targetPaused });
       try {
         const resp = await fetch('/api/playback/pause', {
@@ -2355,6 +2368,7 @@
         showToast('Frame stepping is unavailable on live camera streams.', 'warn');
         return;
       }
+      playbackSyncLockUntil = Date.now() + 500;
       try {
         const resp = await fetch('/api/playback/step', {
           method: 'POST',
@@ -2374,13 +2388,14 @@
         showToast('Restart applies to video files only.', 'warn');
         return;
       }
+      playbackSyncLockUntil = Date.now() + 500;
       try {
         await fetch('/api/playback/restart', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reset_counters: false })
         });
-        applyPlaybackUI({ ...playbackState, paused: false, current_frame: 0, current_sec: 0 });
+        applyPlaybackUI({ ...playbackState, paused: false, current_frame: 0, current_sec: 0, at_eof: false });
         showToast('Video restarted from beginning.', 'info');
       } catch (e) {
         console.error('Restart failed', e);
@@ -2389,6 +2404,7 @@
 
     async function setPlaybackSpeed(speed) {
       if (playbackState.is_live) return;
+      playbackSyncLockUntil = Date.now() + 500;
       try {
         const resp = await fetch('/api/playback/speed', {
           method: 'POST',
@@ -2407,6 +2423,7 @@
     async function toggleLoop() {
       if (playbackState.is_live) return;
       const nextLoop = !playbackState.loop;
+      playbackSyncLockUntil = Date.now() + 500;
       applyPlaybackUI({ ...playbackState, loop: nextLoop });
       try {
         await fetch('/api/playback/loop', {
@@ -2618,7 +2635,7 @@
         camLabel.dataset.cameraName = data.camera_name;
       }
       if (data.playback) {
-        applyPlaybackUI(data.playback);
+        applyPlaybackUI(data.playback, true);
       }
 
       // Confidence threshold sync

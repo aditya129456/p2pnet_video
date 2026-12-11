@@ -86,7 +86,7 @@ class ThreadedCameraStream:
         self.total_frames = 0
         self.duration_sec = 0.0
         self.current_frame_idx = 0
-        self.at_eof = False
+        self._reader_eof = False
         self._seek_requested: Optional[int] = None
         self._seek_epoch = 0
 
@@ -172,6 +172,13 @@ class ThreadedCameraStream:
         self.thread.start()
         return self
 
+    @property
+    def at_eof(self) -> bool:
+        """True only when capture reached EOF AND all buffered frames were consumed."""
+        with self.lock:
+            q_empty = self.frame_queue is None or self.frame_queue.empty()
+            return self._reader_eof and q_empty
+
     def _drain_frame_queue(self):
         """Empty buffered frames in file mode (caller holds self.lock or is capture worker)."""
         if self.frame_queue is None:
@@ -192,7 +199,7 @@ class ThreadedCameraStream:
         with self.lock:
             self._seek_requested = target
             self._seek_epoch += 1
-            self.at_eof = False
+            self._reader_eof = False
             self.current_frame_idx = target
             self._drain_frame_queue()
         return True
@@ -210,7 +217,8 @@ class ThreadedCameraStream:
             curr = self.current_frame_idx
             total = self.total_frames
             fps = self.source_fps
-            at_eof = self.at_eof
+            q_empty = self.frame_queue is None or self.frame_queue.empty()
+            at_eof = self._reader_eof and q_empty
         curr_sec = (curr / fps) if (not self.is_live and fps > 0) else 0.0
         return {
             "is_live": self.is_live,
@@ -242,8 +250,8 @@ class ThreadedCameraStream:
                         self._seek_requested = None
                         capture_epoch = self._seek_epoch
                         self._drain_frame_queue()
-                        self.at_eof = False
-                    eof_now = self.at_eof
+                        self._reader_eof = False
+                    eof_now = self._reader_eof
 
                 if seek_target is not None and self.cap is not None and self.cap.isOpened():
                     self.cap.set(cv2.CAP_PROP_POS_FRAMES, seek_target)
@@ -289,7 +297,7 @@ class ThreadedCameraStream:
                     # End of file reached
                     if self.keep_alive_on_eof:
                         with self.lock:
-                            self.at_eof = True
+                            self._reader_eof = True
                         time.sleep(0.05)
                         continue
                     logger.info("End of video stream reached.")

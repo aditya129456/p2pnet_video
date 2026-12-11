@@ -800,6 +800,7 @@ async def select_model(req: ModelSelectRequest):
 
     with state.lock:
         state.model_switch_requested = req.model_id
+        state.threshold_override = None
     logger.info(f"Model switch requested -> {req.model_id} ({weights_path})")
     return {"status": "ok", "requested_model": req.model_id}
 
@@ -848,6 +849,11 @@ async def upload_video(file: UploadFile = File(...)):
     with state.lock:
         state.source_switch_requested = dest_path
         state.active_source_name = file.filename
+        state.paused = False
+        state.playback_info["paused"] = False
+        state.playback_info["at_eof"] = False
+        state.playback_info["current_frame"] = 0
+        state.playback_info["is_live"] = False
 
     logger.info(f"✅ Video uploaded -> {dest_path} ({w}x{h}, {fps:.1f} FPS, {total_frames} frames). Switched live stream!")
 
@@ -926,6 +932,10 @@ async def select_webcam(req: WebcamSelectRequest = WebcamSelectRequest()):
     with state.lock:
         state.source_switch_requested = cam_idx
         state.active_source_name = cam_name
+        state.paused = False
+        state.playback_info["paused"] = False
+        state.playback_info["at_eof"] = False
+        state.playback_info["is_live"] = True
 
     logger.info(f"📷 Switched surveillance feed to {cam_name} ({w}x{h})")
     return {
@@ -945,6 +955,10 @@ async def select_default_video():
         target_name = state.default_source_name
         state.source_switch_requested = target_src
         state.active_source_name = target_name
+        state.paused = False
+        state.playback_info["paused"] = False
+        state.playback_info["at_eof"] = False
+        state.playback_info["current_frame"] = 0
 
     logger.info(f"⏮️ Reset surveillance feed to default: {target_src}")
     return {
